@@ -1,0 +1,9 @@
+# WESAD cannot be redistributed: never commit it
+data/WESAD/
+data/*.zip
+outputs/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+.pytest_cache/
