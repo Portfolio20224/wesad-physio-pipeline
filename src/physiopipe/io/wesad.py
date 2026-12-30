@@ -147,8 +147,13 @@ def labels_to_events(labels: np.ndarray, fs: float = LABEL_FS) -> pd.DataFrame:
     )
 
 
-def session_from_dict(data: dict, include_chest: bool = False) -> Session:
-    """Build a :class:`Session` from the dictionary stored in ``SX.pkl``."""
+def session_from_dict(data: dict, include_chest: bool = False, ecg: bool = False) -> Session:
+    """Build a :class:`Session` from the dictionary stored in ``SX.pkl``.
+
+    ``ecg=True`` adds only the chest ECG (700 Hz) as stream ``"ECG"``: the
+    beat-by-beat reference used to validate the PPG. ``include_chest`` adds
+    every chest channel (heavy).
+    """
     wrist = data["signal"]["wrist"]
     streams: dict[str, Stream] = {}
     for name, fs in WRIST_FS.items():
@@ -163,6 +168,11 @@ def session_from_dict(data: dict, include_chest: bool = False) -> Session:
             columns=WRIST_COLUMNS[name],
             unit=WRIST_UNITS[name],
         )
+
+    chest = data["signal"].get("chest", {})
+    if ecg and "ECG" in chest:
+        v = np.asarray(chest["ECG"], dtype=np.float32)
+        streams["ECG"] = Stream(name="ECG", fs=CHEST_FS, t_ms=time_axis_ms(len(v), CHEST_FS), values=v, columns=["ecg"], unit="mV")
 
     if include_chest and "chest" in data["signal"]:
         for name, values in data["signal"]["chest"].items():
@@ -183,12 +193,23 @@ def session_from_dict(data: dict, include_chest: bool = False) -> Session:
     )
 
 
-def load_subject(root: str | Path, subject: str, include_chest: bool = False) -> Session:
-    """Load one subject from the WESAD root folder (``root/SX/SX.pkl``)."""
-    path = Path(root) / subject / f"{subject}.pkl"
-    if not path.exists():
-        raise FileNotFoundError(f"{path} not found. See data/README.md for how to get WESAD.")
-    return session_from_dict(load_pkl(path), include_chest=include_chest)
+def load_subject(root: str | Path, subject: str, include_chest: bool = False, ecg: bool = False) -> Session:
+    """Load one subject: ``root/SX/SX.pkl``, or the light export ``root/SX/SX.npz``."""
+    folder = Path(root) / subject
+    pkl, npz = folder / f"{subject}.pkl", folder / f"{subject}.npz"
+    if pkl.exists():
+        return session_from_dict(load_pkl(pkl), include_chest=include_chest, ecg=ecg)
+    if npz.exists():
+        return session_from_dict(load_npz(npz), ecg=ecg)
+    raise FileNotFoundError(f"{pkl} not found. See data/README.md for how to get WESAD.")
+
+
+def load_npz(path: str | Path) -> dict:
+    """Read the light export written by scripts/export_subset.py, as a pkl-like dict."""
+    z = np.load(path, allow_pickle=False)
+    wrist = {k: z[k] for k in ("BVP", "ACC", "EDA", "TEMP") if k in z}
+    chest = {"ECG": z["ECG"]} if "ECG" in z else {}
+    return {"subject": str(z["subject"]), "signal": {"wrist": wrist, "chest": chest}, "label": z["label"]}
 
 
 # ---------------------------------------------------------------------------

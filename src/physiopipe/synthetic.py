@@ -43,6 +43,7 @@ class GroundTruth:
     peak_times_s: np.ndarray
     ibi_ms: np.ndarray
     artifact_intervals_s: list[tuple[float, float]] = field(default_factory=list)
+    r_peak_times_s: np.ndarray | None = None
 
 
 def _segment_at(t: float, protocol: list[Segment]) -> Segment:
@@ -127,6 +128,17 @@ def generate_session(
     # --- EDA (4 Hz), only to keep the structure complete -------------------
     eda = 1.0 + 0.1 * np.sin(2 * np.pi * t_temp / 120.0) + rng.normal(0, 0.005, t_temp.size)
 
+    # --- Chest ECG (700 Hz): R wave at each beat, T wave, noise -------------
+    # The PPG peak arrives ``systolic_delay`` after the R wave (pulse transit).
+    fs_ecg = 700.0
+    t_ecg = np.arange(int(duration_s * fs_ecg)) / fs_ecg
+    ecg = rng.normal(0, 0.02, t_ecg.size)
+    for tb in beats:
+        lo, hi = np.searchsorted(t_ecg, [tb - 0.05, tb + 0.45])
+        tt = t_ecg[lo:hi] - tb
+        ecg[lo:hi] += np.exp(-0.5 * (tt / 0.008) ** 2) + 0.25 * np.exp(-0.5 * ((tt - 0.28) / 0.04) ** 2)
+    ecg += 0.1 * np.sin(2 * np.pi * 0.25 * t_ecg)  # breathing baseline
+
     # --- Labels (700 Hz) ---------------------------------------------------
     n_lab = int(duration_s * LABEL_FS)
     t_lab = np.arange(n_lab) / LABEL_FS
@@ -138,12 +150,15 @@ def generate_session(
         "subject": subject,
         "signal": {
             "wrist": {"BVP": bvp[:, None], "ACC": acc, "EDA": eda[:, None], "TEMP": temp[:, None]},
+            "chest": {"ECG": ecg.astype(np.float32)[:, None]},
         },
         "label": labels,
     }
     peaks = beats + systolic_delay
     peaks = peaks[peaks < duration_s]
-    truth = GroundTruth(peak_times_s=peaks, ibi_ms=np.diff(peaks) * 1000.0, artifact_intervals_s=list(artifacts))
+    truth = GroundTruth(
+        peak_times_s=peaks, ibi_ms=np.diff(peaks) * 1000.0, artifact_intervals_s=list(artifacts), r_peak_times_s=beats.copy()
+    )
     return data, truth
 
 
@@ -155,3 +170,69 @@ def save_as_wesad(data: dict, root: str | Path) -> Path:
     with open(path, "wb") as f:
         pickle.dump(data, f)
     return path
+
+
+# ---------------------------------------------------------------------------
+# Several subjects with a WESAD-like protocol and self-reports
+# ---------------------------------------------------------------------------
+
+def wesad_like_protocol(rng: np.random.Generator, scale: float = 0.25) -> tuple[list[Segment], list[tuple[str, float, float]]]:
+    """WESAD-like protocol, time-compressed by ``scale``.
+
+    Order: baseline, then stress and amusement in random order, each
+    followed by a meditation (as in the two WESAD protocol versions).
+    Returns the segments and the quest rows (name, start_s, end_s).
+    """
+    hr0 = rng.uniform(62, 80)
+    rsa0 = rng.uniform(0.03, 0.06)
+    resp = rng.uniform(0.6, 1.4)  # individual reactivity
+    blocks = {
+        "Base": (1, 20 * 60, hr0, rsa0, 0.0),
+        "TSST": (2, 10 * 60, hr0 + 18 * resp, rsa0 * 0.4, -0.12 * resp),
+        "Fun": (3, 6.5 * 60, hr0 + 3 * resp, rsa0 * 0.9, 0.0),
+        "Medi 1": (4, 7 * 60, hr0 - 4, rsa0 * 1.3, 0.04),
+        "Medi 2": (4, 7 * 60, hr0 - 4, rsa0 * 1.3, 0.04),
+    }
+    middle = [["TSST", "Medi 1", "Fun", "Medi 2"], ["Fun", "Medi 1", "TSST", "Medi 2"]][int(rng.integers(2))]
+    segs, quest, t = [Segment(0, 120 * scale, 0, hr0 + 4)], [], 120 * scale
+    for name in ["Base", *middle]:
+        label, dur, hr, rsa, slope = blocks[name]
+        dur *= scale
+        segs.append(Segment(t, t + dur, label, hr, rsa, slope / scale))
+        quest.append((name, t, t + dur))
+        t += dur
+        segs.append(Segment(t, t + 60 * scale, 0, hr + 2))  # transition
+        t += 60 * scale
+    return segs, quest
+
+
+def write_quest(path: str | Path, quest: list[tuple[str, float, float]], sam: dict[str, tuple[int, int]]) -> None:
+    """Write a minimal SX_quest.csv (ORDER/START/END/DIM lines)."""
+    def ms(s: float) -> str:
+        return f"{int(s // 60)}.{int(round(s % 60)):02d}"
+
+    names = [q[0] for q in quest]
+    lines = [
+        "# ORDER;" + ";".join(names),
+        "# START;" + ";".join(ms(q[1]) for q in quest),
+        "# END;" + ";".join(ms(q[2]) for q in quest),
+    ]
+    lines += [f"# DIM;{sam[n][0]};{sam[n][1]}" for n in names]
+    Path(path).write_text("\n".join(lines) + "\n")
+
+
+def generate_cohort(root: str | Path, n: int = 6, seed: int = 0, scale: float = 0.25) -> list[str]:
+    """Write ``n`` synthetic subjects (pkl + quest) under ``root``."""
+    rng = np.random.default_rng(seed)
+    base_sam = {"Base": (6, 2), "TSST": (4, 7), "Fun": (7, 4), "Medi 1": (6, 2), "Medi 2": (6, 2)}
+    subjects = []
+    for i in range(n):
+        segs, quest = wesad_like_protocol(rng, scale)
+        duration = segs[-1].end_s
+        art_t = float(rng.uniform(0.2, 0.8) * duration)
+        data, _ = generate_session(duration, segs, artifacts=[(art_t, art_t + 15)], seed=seed * 100 + i, subject=f"SYN{i + 1}")
+        save_as_wesad(data, root)
+        sam = {k: (int(np.clip(v + rng.integers(-1, 2), 1, 9)), int(np.clip(a + rng.integers(-1, 2), 1, 9))) for k, (v, a) in base_sam.items()}
+        write_quest(Path(root) / data["subject"] / f"{data['subject']}_quest.csv", quest, sam)
+        subjects.append(data["subject"])
+    return subjects

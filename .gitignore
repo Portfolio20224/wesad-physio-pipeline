@@ -7,3 +7,7 @@ __pycache__/
 .ipynb_checkpoints/
 .venv/
 .pytest_cache/
+
+# Synthetic example data: regenerate with scripts/make_example_data.py
+data/example/
+data/export/

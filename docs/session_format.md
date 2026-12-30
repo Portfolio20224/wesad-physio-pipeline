@@ -10,7 +10,8 @@ Un dossier par session : `outputs/sessions/<sujet>/`.
 | `TEMP.csv` | Température cutanée, 4 Hz, en °C | `t_ms, temp_c` |
 | `EDA.csv` | Activité électrodermale, 4 Hz, en µS | `t_ms, eda_us` |
 | `events.csv` | Marqueurs d'événements (début de chaque condition) | `t_ms, label_id, label_name, event` |
-| `indicators.csv` | Flux d'indicateurs, une ligne par fenêtre | `t_ms, hr_bpm, rmssd_ms, hf_ms2, n_beats, valid_ratio, temp_mean_c, temp_slope_c_per_min, frozen, *_z, arousal, label` |
+| `beats.csv` | Battements détectés, datés du second battement de chaque intervalle | `t_ms, ibi_ms, valid` |
+| `indicators.csv` | Flux d'indicateurs, une ligne par fenêtre | `t_ms, hr_bpm, rmssd_ms, hf_ms2, n_beats, valid_ratio, recent_valid_ratio, temp_mean_c, temp_slope_c_per_min, frozen, hr_bpm_z, rmssd_ms_z, temp_slope_c_per_min_z, arousal, arousal_terms, label` |
 
 Règles :
 - **Un flux par capteur**, chacun à sa fréquence native : pas de rééchantillonnage à l'enregistrement.
