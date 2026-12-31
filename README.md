@@ -92,7 +92,7 @@ Tous les flux partagent un horodatage commun en ms ; chaque indicateur est daté
 | Traitement temps réel causal, bloc par bloc | `realtime.py` | ✅ |
 | Simulation d'un public (plusieurs participants) + moyenne de groupe | `realtime_sim.py` | ✅ |
 | Sortie OSC à plages fixes + moniteur | `osc_out.py`, `scripts/osc_monitor.py` | ✅ |
-| Réseau TouchDesigner de démo (construit par script) | `touchdesigner/build_network.py` | ✅ (à vérifier dans TouchDesigner) |
+| Réseau TouchDesigner de démo (construit par script) | `touchdesigner/build_network.py` | ✅ |
 
 ## Validation contre l'ECG
 
