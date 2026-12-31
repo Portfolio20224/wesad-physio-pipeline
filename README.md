@@ -2,7 +2,7 @@
 
 Prend un pouls (PPG) et une température cutanée bruts, les filtre, détecte les battements, calcule FC, RMSSD et HF par fenêtre glissante, gèle les indicateurs pendant les artefacts, normalise par rapport à la baseline de chaque participant, puis publie un flux d'indicateurs horodaté en millisecondes, en CSV ou en **OSC** vers TouchDesigner ou Unreal Engine. Démontré sur le jeu de données ouvert **WESAD** (15 participants, protocole baseline / stress / amusement / méditation).
 
-> 🎬 Démo vidéo : *(lien à ajouter)* · 📄 Note technique : *(lien à ajouter)*
+> 🎬 Démo vidéo : https://www.loom.com/share/114f6d7b453d4609b651784ceb645b63 · 📄 Note technique :  (docs/Note technique - chaîne PPG et température.pdf)
 
 **Résultats sur WESAD (15 sujets)**
 
